@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ISLE — Island City Survey</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1b22">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="icon-192.png">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Big+Shoulders+Display:wght@600;800&display=swap');
+
+  :root{
+    --ink:#0d1b22; --panel:#12232b; --panel-2:#0a161c; --line:#24404b;
+    --gold:#d4a843; --gold-dim:#8a6f2f;
+    --sand:#cdb98a; --grass:#41552e;
+    --paper:#e9e2cf; --danger:#c0483f; --good:#7fae5a;
+  }
+  *{box-sizing:border-box;}
+  html,body{ margin:0; padding:0; height:100%; background:var(--ink); color:var(--paper);
+    font-family:'IBM Plex Mono',monospace; overflow:hidden; }
+  .display{ font-family:'Big Shoulders Display',sans-serif; font-weight:800; letter-spacing:.02em; }
+
+  #app{ display:grid; grid-template-columns: 236px 1fr 224px; grid-template-rows: 56px 1fr 30px;
+    height:100vh; width:100vw; }
+
+  #topbar{ grid-column: 1/4; display:flex; align-items:center; justify-content:space-between;
+    background:var(--panel-2); border-bottom:1px solid var(--line); padding:0 18px; }
+  #topbar .brand{ display:flex; align-items:center; gap:10px; }
+  #topbar .brand .mark{ width:14px;height:14px; border:2px solid var(--gold); transform:rotate(45deg); }
+  #topbar h1{ font-size:20px; margin:0; letter-spacing:.08em; }
+  #topbar .sub{ font-size:10px; color:#7f9aa4; letter-spacing:.15em; text-transform:uppercase; margin-left:6px;}
+  #stats{ display:flex; gap:20px; }
+  .stat{ text-align:right; }
+  .stat .k{ font-size:9px; letter-spacing:.14em; color:#7f9aa4; text-transform:uppercase; }
+  .stat .v{ font-size:15px; font-weight:600; }
+  .stat .v.money-neg{ color:var(--danger); }
+  .stat .v.money-pos{ color:var(--good); }
+
+  #tools{ background:var(--panel); border-right:1px solid var(--line); padding:14px 12px; overflow-y:auto; }
+  #tools h2{ font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--gold);
+    margin:0 0 10px 0; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  .tool-group{ margin-bottom:12px; }
+  .tool-group .glabel{ font-size:9px; color:#7f9aa4; letter-spacing:.12em; text-transform:uppercase; margin:0 0 6px 2px;}
+  .tool{ display:flex; align-items:center; gap:8px; padding:5px 8px; margin-bottom:2px;
+    border:1px solid transparent; border-radius:3px; cursor:pointer; font-size:11px;
+    background:transparent; transition:background .1s; }
+  .tool:hover{ background:rgba(212,168,67,0.08); }
+  .tool.active{ background:rgba(212,168,67,0.16); border-color:var(--gold-dim); }
+  .swatch{ width:13px; height:13px; flex:0 0 auto; border-radius:2px; border:1px solid rgba(0,0,0,.3);}
+  .tool .cost{ margin-left:auto; font-size:9px; color:#7f9aa4; }
+  .tool .cost.free{ color:var(--good); }
+
+  #mapwrap{ position:relative; background:radial-gradient(ellipse at 50% 50%, #0e3446 0%, #071c26 75%);
+    overflow:hidden; }
+  #scrollzone{ position:absolute; inset:0; overflow:auto; }
+  #canvas{ image-rendering: pixelated; box-shadow:0 0 0 1px #1d3b46; cursor:crosshair; transform-origin: top left; display:block; }
+
+  #zoomctl{ position:absolute; top:14px; left:14px; display:flex; gap:4px; background:var(--panel-2);
+    border:1px solid var(--line); border-radius:4px; padding:4px; z-index:5; }
+  #zoomctl button{ background:transparent; border:none; color:#7f9aa4; font-family:'IBM Plex Mono';
+    font-size:12px; padding:5px 10px; border-radius:3px; cursor:pointer; }
+  #zoomctl button:hover{ color:var(--gold); }
+
+  #speedctl{ position:absolute; top:14px; right:14px; display:flex; gap:4px; background:var(--panel-2);
+    border:1px solid var(--line); border-radius:4px; padding:4px; z-index:5; }
+  #speedctl button{ background:transparent; border:1px solid transparent; color:#7f9aa4;
+    font-family:'IBM Plex Mono'; font-size:11px; padding:5px 9px; border-radius:3px; cursor:pointer; }
+  #speedctl button.active{ background:var(--gold); color:#12232b; font-weight:700;}
+
+  #minimap{ position:absolute; right:14px; bottom:14px; z-index:5; border:1px solid var(--gold-dim);
+    background:#08151b; box-shadow:0 6px 20px rgba(0,0,0,.5); cursor:pointer; }
+
+  #toast{ position:absolute; top:14px; left:50%; transform:translateX(-50%); background:var(--danger);
+    color:#fff; font-size:11px; padding:6px 14px; border-radius:3px; opacity:0; transition:opacity .2s;
+    pointer-events:none; letter-spacing:.04em; z-index:6; }
+  #toast.show{ opacity:1; }
+
+  #inspector{ background:var(--panel); border-left:1px solid var(--line); padding:14px 12px; overflow-y:auto; }
+  #inspector h2{ font-size:11px; letter-spacing:.16em; text-transform:uppercase; color:var(--gold);
+    margin:0 0 10px 0; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  .row{ display:flex; justify-content:space-between; font-size:10.5px; padding:4px 0; border-bottom:1px dotted #1d3540; }
+  .row .k{ color:#7f9aa4; }
+  #tiledetail{ min-height:70px; font-size:11px; line-height:1.5; color:#c9d6da;}
+  .barwrap{ height:6px; background:#0a161c; border:1px solid var(--line); border-radius:3px; overflow:hidden; margin-top:3px;}
+  .barfill{ height:100%; background:var(--gold); width:0%; transition:width .3s;}
+
+  #footer{ grid-column: 1/4; background:var(--panel-2); border-top:1px solid var(--line);
+    display:flex; align-items:center; justify-content:space-between; padding:0 14px; font-size:9.5px;
+    color:#5f7d88; letter-spacing:.06em; }
+  #footer button{ background:transparent; border:1px solid var(--line); color:#7f9aa4;
+    font-family:'IBM Plex Mono'; font-size:9.5px; padding:3px 10px; border-radius:3px; cursor:pointer; }
+  #footer button:hover{ border-color:var(--gold); color:var(--gold); }
+
+  ::-webkit-scrollbar{ width:9px; height:9px; }
+  ::-webkit-scrollbar-thumb{ background:#1d3b46; border-radius:4px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="topbar">
+    <div class="brand">
+      <div class="mark"></div>
+      <h1 class="display">ISLE</h1>
+      <span class="sub">Island Development Survey — v2</span>
+    </div>
+    <div id="stats">
+      <div class="stat"><div class="k">Day</div><div class="v" id="s-day">1</div></div>
+      <div class="stat"><div class="k">Population</div><div class="v" id="s-pop">0</div></div>
+      <div class="stat"><div class="k">Jobs</div><div class="v" id="s-jobs">0</div></div>
+      <div class="stat"><div class="k">Approval</div><div class="v" id="s-approval">50%</div></div>
+      <div class="stat"><div class="k">Treasury</div><div class="v" id="s-money">§ 20,000</div></div>
+    </div>
+  </div>
+
+  <div id="tools">
+    <h2>Legend &amp; Tools</h2>
+
+    <div class="tool-group">
+      <div class="glabel">Terrain / Inspect</div>
+      <div class="tool active" data-tool="select"><div class="swatch" style="background:#d4a843"></div>Inspect <span class="cost free">—</span></div>
+      <div class="tool" data-tool="bulldoze"><div class="swatch" style="background:#c0483f"></div>Bulldoze <span class="cost free">—</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Infrastructure</div>
+      <div class="tool" data-tool="road"><div class="swatch" style="background:#7a8a8f"></div>Road <span class="cost">§8/tile</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Zones</div>
+      <div class="tool" data-tool="res"><div class="swatch" style="background:#c96b6b"></div>Living Zone <span class="cost free">free</span></div>
+      <div class="tool" data-tool="com"><div class="swatch" style="background:#b06ba0"></div>Commercial Zone <span class="cost free">free</span></div>
+      <div class="tool" data-tool="ind"><div class="swatch" style="background:#c9b23a"></div>Industrial Zone <span class="cost free">free</span></div>
+      <div class="tool" data-tool="park"><div class="swatch" style="background:#5e8f4a"></div>Park <span class="cost">§4/tile</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Power Sources</div>
+      <div class="tool" data-tool="power_coal"><div class="swatch" style="background:#5a5a5a"></div>Coal Plant <span class="cost">§700</span></div>
+      <div class="tool" data-tool="power_wind"><div class="swatch" style="background:#a8d4d8"></div>Wind Farm <span class="cost">§900</span></div>
+      <div class="tool" data-tool="power_solar"><div class="swatch" style="background:#e0c23f"></div>Solar Farm <span class="cost">§1,100</span></div>
+      <div class="tool" data-tool="power_nuclear"><div class="swatch" style="background:#7fd85a"></div>Nuclear Plant <span class="cost">§2,500</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Water Sources</div>
+      <div class="tool" data-tool="water_tower"><div class="swatch" style="background:#7ec8d8"></div>Water Tower <span class="cost">§400</span></div>
+      <div class="tool" data-tool="water_treatment"><div class="swatch" style="background:#2ec8d8"></div>Treatment Plant <span class="cost">§650</span></div>
+      <div class="tool" data-tool="water_desal"><div class="swatch" style="background:#1f8fae"></div>Desalination (coastal) <span class="cost">§1,300</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Waste</div>
+      <div class="tool" data-tool="sewage"><div class="swatch" style="background:#6b7f5a"></div>Sewage Plant <span class="cost">§600</span></div>
+      <div class="tool" data-tool="garbage"><div class="swatch" style="background:#7a9a5a"></div>G — Garbage <span class="cost">§320</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Public Safety &amp; Health</div>
+      <div class="tool" data-tool="hospital"><div class="swatch" style="background:#e0e0e0"></div>H — Hospital <span class="cost">§550</span></div>
+      <div class="tool" data-tool="fire"><div class="swatch" style="background:#e05a3f"></div>F1 — Fire Station <span class="cost">§420</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Transport</div>
+      <div class="tool" data-tool="train"><div class="swatch" style="background:#cc3333"></div>T — Train Station <span class="cost">§700</span></div>
+      <div class="tool" data-tool="bus"><div class="swatch" style="background:#e0973f"></div>B — Bus Station <span class="cost">§350</span></div>
+      <div class="tool" data-tool="port"><div class="swatch" style="background:#3f6fe0"></div>Port <span class="cost">§3,000</span></div>
+      <div class="tool" data-tool="airport"><div class="swatch" style="background:#9a9a9a"></div>Airport <span class="cost">§5,000</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Media</div>
+      <div class="tool" data-tool="tv"><div class="swatch" style="background:#8f4dcf"></div>TV Station <span class="cost">§1,200</span></div>
+      <div class="tool" data-tool="radio"><div class="swatch" style="background:#b07dd8"></div>R — Radio Station <span class="cost">§1,000</span></div>
+    </div>
+
+    <div class="tool-group">
+      <div class="glabel">Coverage overlay</div>
+      <div class="tool" data-overlay="none"><div class="swatch" style="background:#333"></div>None</div>
+      <div class="tool" data-overlay="power"><div class="swatch" style="background:#2ea0d8"></div>Power range</div>
+      <div class="tool" data-overlay="water"><div class="swatch" style="background:#2ec8d8"></div>Water range</div>
+      <div class="tool" data-overlay="sewage"><div class="swatch" style="background:#6b7f5a"></div>Sewage range</div>
+    </div>
+  </div>
+
+  <div id="mapwrap">
+    <div id="toast"></div>
+    <div id="zoomctl">
+      <button id="zoom-out">−</button>
+      <button id="zoom-reset">⛶</button>
+      <button id="zoom-in">+</button>
+    </div>
+    <div id="speedctl">
+      <button data-speed="0">⏸</button>
+      <button data-speed="0.5">🐢</button>
+      <button data-speed="1" class="active">▶</button>
+      <button data-speed="3">▶▶</button>
+    </div>
+    <div id="scrollzone">
+      <canvas id="canvas"></canvas>
+    </div>
+    <canvas id="minimap" width="170" height="112"></canvas>
+  </div>
+
+  <div id="inspector">
+    <h2>Tile Report</h2>
+    <div id="tiledetail">Click any tile to inspect it.</div>
+
+    <h2 style="margin-top:16px;">City Metrics</h2>
+    <div class="row"><span class="k">Residential cap.</span><span id="m-rescap">0</span></div>
+    <div class="row"><span class="k">Commercial cap.</span><span id="m-comcap">0</span></div>
+    <div class="row"><span class="k">Industrial cap.</span><span id="m-indcap">0</span></div>
+    <div class="row"><span class="k">Powered zones</span><span id="m-powered">0%</span></div>
+    <div class="row"><span class="k">Watered zones</span><span id="m-watered">0%</span></div>
+    <div class="row"><span class="k">Sewage coverage</span><span id="m-sewage">0%</span></div>
+    <div class="row"><span class="k">Daily income</span><span id="m-income">§0</span></div>
+    <div class="row"><span class="k">Daily upkeep</span><span id="m-upkeep">§0</span></div>
+
+    <div style="margin-top:12px;">
+      <div class="k" style="font-size:9px;color:#7f9aa4;">APPROVAL</div>
+      <div class="barwrap"><div class="barfill" id="bar-approval" style="width:50%"></div></div>
+    </div>
+  </div>
+
+  <div id="footer">
+    <span>Drag to pan the map · scroll or use +/− to zoom · click minimap to jump. Click-drag to paint roads/zones, click once for buildings.</span>
+    <button id="reset-btn">Reset City</button>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  // ---------------- GRID / TERRAIN ----------------
+  const COLS = 84, ROWS = 56, CELL = 15;
+  const canvas = document.getElementById('canvas');
+  canvas.width = COLS*CELL; canvas.height = ROWS*CELL;
+  const ctx = canvas.getContext('2d');
+  const scrollzone = document.getElementById('scrollzone');
+
+  const mini = document.getElementById('minimap');
+  const mctx = mini.getContext('2d');
+
+  const grid = [];
+  for(let y=0;y<ROWS;y++){
+    const row = [];
+    for(let x=0;x<COLS;x++) row.push({terrain:'water', zone:null, level:0, growth:0});
+    grid.push(row);
+  }
+
+  function dist(x1,y1,x2,y2){ return Math.hypot(x1-x2,y1-y2); }
+
+  // three overlapping lobes + isthmuses + two offshore islands, scaled to bigger grid
+  const lobes = [
+    {x:20,y:26,r:16},
+    {x:42,y:20,r:13},
+    {x:56,y:34,r:15},
+  ];
+  const isles = [ {x:74,y:14,r:4.5}, {x:76,y:46,r:3.5} ];
+
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      let d = Infinity;
+      for(const l of lobes) d = Math.min(d, dist(x,y,l.x,l.y)/l.r);
+      for(const l of isles) d = Math.min(d, dist(x,y,l.x,l.y)/l.r);
+      const n = (Math.sin(x*0.55)+Math.cos(y*0.62)+Math.sin((x+y)*0.35))*0.045;
+      d += n;
+      if(d < 0.78) grid[y][x].terrain = 'grass';
+      else if(d < 0.92) grid[y][x].terrain = 'sand';
+      else grid[y][x].terrain = 'water';
+    }
+  }
+  function carveLake(cx,cy,r){
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+      if(grid[y][x].terrain==='grass' && dist(x,y,cx,cy) < r) grid[y][x].terrain='water';
+    }
+  }
+  carveLake(24,15,2.2); carveLake(30,17,1.6); carveLake(50,28,1.8);
+
+  function isBuildable(x,y){ return grid[y][x] && grid[y][x].terrain==='grass'; }
+  function inBounds(x,y){ return x>=0 && y>=0 && x<COLS && y<ROWS; }
+  function isCoastal(x,y){
+    const n=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+    for(const[dx,dy] of n){
+      const nx=x+dx, ny=y+dy;
+      if(inBounds(nx,ny) && (grid[ny][nx].terrain==='water')) return true;
+    }
+    return false;
+  }
+
+  // ---------------- GAME STATE ----------------
+  let money = 20000, day = 1, approval = 50;
+  let speed = 1, currentTool = 'select', currentOverlay = 'none', painting = false;
+  let zoom = 1;
+
+  const TOOL_COST = { road:8, park:4,
+    power_coal:700, power_wind:900, power_solar:1100, power_nuclear:2500,
+    water_tower:400, water_treatment:650, water_desal:1300,
+    sewage:600, garbage:320,
+    hospital:550, fire:420, train:700, bus:350, port:3000, airport:5000, tv:1200, radio:1000 };
+  const SERVICE_UPKEEP = {
+    power_coal:55, power_wind:22, power_solar:16, power_nuclear:65,
+    water_tower:18, water_treatment:30, water_desal:38,
+    sewage:28, garbage:22, hospital:38, fire:26,
+    train:34, bus:18, port:90, airport:150, tv:60, radio:50 };
+  const SERVICE_RADIUS = {
+    power_coal:20, power_wind:15, power_solar:13, power_nuclear:32,
+    water_tower:14, water_treatment:22, water_desal:24,
+    sewage:13, garbage:10, hospital:12, fire:11,
+    train:13, bus:9, port:15, airport:18, tv:22, radio:20 };
+  const SERVICE_LABEL = {
+    power_coal:'C', power_wind:'W', power_solar:'S', power_nuclear:'N',
+    water_tower:'T', water_treatment:'P', water_desal:'D',
+    sewage:'SW', garbage:'G', hospital:'H', fire:'F1',
+    train:'T', bus:'B', port:'PRT', airport:'APT', tv:'TV', radio:'R' };
+  const ALL_SERVICES = Object.keys(TOOL_COST).filter(k=>!['road','park'].includes(k));
+  const ZONE_TOOLS = ['res','com','ind'];
+  const POWER_TYPES = ['power_coal','power_wind','power_solar','power_nuclear'];
+  const WATER_TYPES = ['water_tower','water_treatment','water_desal'];
+  // pollutionStrength: how strongly this source depresses nearby approval; 0 = clean
+  const POLLUTION = { power_coal:1.0, power_wind:0, power_solar:0, power_nuclear:0.5 };
+  const POLLUTION_RADIUS = { power_coal:8, power_wind:0, power_solar:0, power_nuclear:5 };
+
+  function toast(msg){
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._h); toast._h = setTimeout(()=>t.classList.remove('show'), 1500);
+  }
+
+  // ---------------- COVERAGE ----------------
+  let poweredMask, wateredMask, sewageMask;
+  function freshMask(){ return Array.from({length:ROWS},()=>new Array(COLS).fill(false)); }
+  function stamp(mask, cx, cy, r){
+    for(let y=Math.max(0,cy-r); y<=Math.min(ROWS-1,cy+r); y++){
+      for(let x=Math.max(0,cx-r); x<=Math.min(COLS-1,cx+r); x++){
+        if(dist(x,y,cx,cy) <= r) mask[y][x] = true;
+      }
+    }
+  }
+  function recomputeCoverage(){
+    poweredMask = freshMask(); wateredMask = freshMask(); sewageMask = freshMask();
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+      const z = grid[y][x].zone;
+      if(POWER_TYPES.includes(z)) stamp(poweredMask,x,y,SERVICE_RADIUS[z]);
+      if(WATER_TYPES.includes(z)) stamp(wateredMask,x,y,SERVICE_RADIUS[z]);
+      if(z==='sewage') stamp(sewageMask,x,y,SERVICE_RADIUS.sewage);
+    }
+  }
+  function adjacentToRoad(x,y){
+    const n=[[1,0],[-1,0],[0,1],[0,-1]];
+    for(const[dx,dy] of n){
+      const nx=x+dx, ny=y+dy;
+      if(inBounds(nx,ny) && grid[ny][nx].zone==='road') return true;
+    }
+    return false;
+  }
+
+  // ---------------- RENDER ----------------
+  const TERRAIN_COLOR = { sand:'#cdb98a', grass:'#41552e' };
+  const ZONE_COLOR = { road:'#7a8a8f', park:'#5e8f4a',
+    power_coal:'#5a5a5a', power_wind:'#a8d4d8', power_solar:'#e0c23f', power_nuclear:'#7fd85a',
+    water_tower:'#7ec8d8', water_treatment:'#2ec8d8', water_desal:'#1f8fae',
+    sewage:'#6b7f5a', hospital:'#e8e8e8', fire:'#e05a3f', garbage:'#7a9a5a', train:'#cc3333',
+    bus:'#e0973f', port:'#3f6fe0', airport:'#9a9a9a', tv:'#8f4dcf', radio:'#b07dd8' };
+  const RES_LEVELS = ['#e3a6a6','#d17f7f','#c05a5a','#a63c3c'];
+  const COM_LEVELS = ['#dcaed3','#c586b8','#b06ba0','#8f4d80'];
+  const IND_LEVELS = ['#e6d98a','#d9c65a','#c9b23a','#a68f28'];
+
+  function render(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#0e3a4d';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    for(let y=0;y<ROWS;y++){
+      for(let x=0;x<COLS;x++){
+        const t = grid[y][x];
+        const px=x*CELL, py=y*CELL;
+        if(t.terrain==='water'){
+          ctx.fillStyle = ((x+y)%9===0)?'#12455c':'#0e3a4d';
+          ctx.fillRect(px,py,CELL,CELL);
+          continue;
+        }
+        ctx.fillStyle = TERRAIN_COLOR[t.terrain];
+        ctx.fillRect(px,py,CELL,CELL);
+
+        if(t.zone){
+          let col;
+          if(t.zone==='res') col = RES_LEVELS[t.level];
+          else if(t.zone==='com') col = COM_LEVELS[t.level];
+          else if(t.zone==='ind') col = IND_LEVELS[t.level];
+          else col = ZONE_COLOR[t.zone];
+          ctx.fillStyle = col;
+          ctx.fillRect(px+1,py+1,CELL-2,CELL-2);
+
+          if(ALL_SERVICES.includes(t.zone)){
+            ctx.fillStyle = '#0d1b22';
+            ctx.font = 'bold 8px IBM Plex Mono';
+            ctx.textAlign='center'; ctx.textBaseline='middle';
+            ctx.fillText(SERVICE_LABEL[t.zone], px+CELL/2, py+CELL/2+1);
+          }
+        }
+      }
+    }
+
+    if(currentOverlay!=='none'){
+      const mask = currentOverlay==='power'?poweredMask:(currentOverlay==='water'?wateredMask:sewageMask);
+      const col = currentOverlay==='power'?'rgba(46,160,216,0.28)':(currentOverlay==='water'?'rgba(46,200,216,0.28)':'rgba(107,127,90,0.32)');
+      ctx.fillStyle = col;
+      for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++) if(mask[y][x]) ctx.fillRect(x*CELL,y*CELL,CELL,CELL);
+    }
+
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth=1;
+    for(let x=0;x<=COLS;x++){ ctx.beginPath(); ctx.moveTo(x*CELL,0); ctx.lineTo(x*CELL,ROWS*CELL); ctx.stroke(); }
+    for(let y=0;y<=ROWS;y++){ ctx.beginPath(); ctx.moveTo(0,y*CELL); ctx.lineTo(COLS*CELL,y*CELL); ctx.stroke(); }
+
+    renderMinimap();
+  }
+
+  function renderMinimap(){
+    mctx.clearRect(0,0,mini.width,mini.height);
+    const sx = mini.width/COLS, sy = mini.height/ROWS;
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+      const t = grid[y][x];
+      let col;
+      if(t.terrain==='water') col = '#0e3a4d';
+      else if(t.terrain==='sand') col = '#cdb98a';
+      else col = t.zone ? (ZONE_COLOR[t.zone] || (t.zone==='res'?RES_LEVELS[t.level]:t.zone==='com'?COM_LEVELS[t.level]:IND_LEVELS[t.level])) : '#41552e';
+      mctx.fillStyle = col;
+      mctx.fillRect(x*sx, y*sy, sx+0.6, sy+0.6);
+    }
+    // viewport rectangle
+    const vx = scrollzone.scrollLeft / (canvas.width*zoom) * mini.width;
+    const vy = scrollzone.scrollTop / (canvas.height*zoom) * mini.height;
+    const vw = scrollzone.clientWidth / (canvas.width*zoom) * mini.width;
+    const vh = scrollzone.clientHeight / (canvas.height*zoom) * mini.height;
+    mctx.strokeStyle = '#d4a843'; mctx.lineWidth = 1.5;
+    mctx.strokeRect(vx,vy,vw,vh);
+  }
+
+  mini.addEventListener('click', (e)=>{
+    const r = mini.getBoundingClientRect();
+    const fx = (e.clientX-r.left)/r.width, fy = (e.clientY-r.top)/r.height;
+    scrollzone.scrollLeft = fx*canvas.width*zoom - scrollzone.clientWidth/2;
+    scrollzone.scrollTop = fy*canvas.height*zoom - scrollzone.clientHeight/2;
+  });
+  scrollzone.addEventListener('scroll', renderMinimap);
+
+  // ---------------- ZOOM ----------------
+  function applyZoom(z){
+    zoom = Math.max(0.5, Math.min(2, z));
+    canvas.style.transform = `scale(${zoom})`;
+    canvas.style.width = canvas.width+'px';
+    canvas.style.height = canvas.height+'px';
+    scrollzone.style.setProperty('--dummy','0');
+    renderMinimap();
+  }
+  document.getElementById('zoom-in').addEventListener('click', ()=>applyZoom(zoom+0.25));
+  document.getElementById('zoom-out').addEventListener('click', ()=>applyZoom(zoom-0.25));
+  document.getElementById('zoom-reset').addEventListener('click', ()=>applyZoom(1));
+  scrollzone.addEventListener('wheel', (e)=>{
+    if(!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    applyZoom(zoom + (e.deltaY<0? 0.15:-0.15));
+  }, {passive:false});
+
+  // ---------------- STATS ----------------
+  function computeStats(){
+    let pop=0, jobs=0, resCap=0, comCap=0, indCap=0;
+    let poweredZones=0, wateredZones=0, sewageZones=0, totalZones=0;
+    let upkeep=0, tourismBonus=0;
+
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+      const t = grid[y][x];
+      if(t.zone==='res'){ pop += (t.level+1)*8; resCap += 32; totalZones++; }
+      if(t.zone==='com'){ jobs += (t.level+1)*6; comCap += 24; totalZones++;
+        if(poweredMask[y][x]) tourismBonus += 0; }
+      if(t.zone==='ind'){ jobs += (t.level+1)*7; indCap += 28; totalZones++; }
+      if(t.zone==='road') upkeep += 1;
+      if(ALL_SERVICES.includes(t.zone)) upkeep += SERVICE_UPKEEP[t.zone];
+      if(t.zone==='res'||t.zone==='com'||t.zone==='ind'){
+        if(poweredMask[y][x]) poweredZones++;
+        if(wateredMask[y][x]) wateredZones++;
+        if(sewageMask[y][x]) sewageZones++;
+      }
+    }
+    // airport/port tourism bonus: scales with commercial/industrial capacity if any airport/port exists
+    let hasAirport=false, hasPort=false;
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+      if(grid[y][x].zone==='airport') hasAirport=true;
+      if(grid[y][x].zone==='port') hasPort=true;
+    }
+    if(hasAirport) tourismBonus += comCap*0.15;
+    if(hasPort) tourismBonus += indCap*0.12;
+
+    const income = Math.round(pop*0.9 + jobs*0.6 + tourismBonus*0.5);
+    return {pop, jobs, resCap, comCap, indCap, income, upkeep,
+      poweredPct: totalZones? Math.round(100*poweredZones/totalZones):0,
+      wateredPct: totalZones? Math.round(100*wateredZones/totalZones):0,
+      sewagePct: totalZones? Math.round(100*sewageZones/totalZones):0 };
+  }
+
+  function refreshHUD(){
+    const s = computeStats();
+    document.getElementById('s-day').textContent = day;
+    document.getElementById('s-pop').textContent = s.pop.toLocaleString();
+    document.getElementById('s-jobs').textContent = s.jobs.toLocaleString();
+    document.getElementById('s-approval').textContent = Math.round(approval)+'%';
+    const moneyEl = document.getElementById('s-money');
+    moneyEl.textContent = '§ ' + money.toLocaleString();
+    moneyEl.className = 'v ' + (money<0?'money-neg':'money-pos');
+
+    document.getElementById('m-rescap').textContent = s.resCap;
+    document.getElementById('m-comcap').textContent = s.comCap;
+    document.getElementById('m-indcap').textContent = s.indCap;
+    document.getElementById('m-powered').textContent = s.poweredPct+'%';
+    document.getElementById('m-watered').textContent = s.wateredPct+'%';
+    document.getElementById('m-sewage').textContent = s.sewagePct+'%';
+    document.getElementById('m-income').textContent = '§'+s.income;
+    document.getElementById('m-upkeep').textContent = '§'+s.upkeep;
+    document.getElementById('bar-approval').style.width = approval+'%';
+  }
+
+  // ---------------- SIMULATION TICK ----------------
+  function tick(){
+    day++;
+    const s = computeStats();
+    money += (s.income - s.upkeep);
+
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+      const t = grid[y][x];
+      if(t.zone==='res'||t.zone==='com'||t.zone==='ind'){
+        const basics = adjacentToRoad(x,y) && poweredMask[y][x] && wateredMask[y][x];
+        const needsSewage = t.level >= 2;
+        const ok = basics && (!needsSewage || sewageMask[y][x]);
+        if(ok && t.level<3){
+          t.growth += 1;
+          const threshold = 3 + t.level*2;
+          if(t.growth >= threshold){ t.growth=0; t.level++; }
+        } else if(!ok && t.level>0){
+          t.growth -= 1;
+          if(t.growth < -4){ t.growth=0; t.level--; }
+        }
+      }
+    }
+
+    let greenCount=0, indCount=0, airportNearRes=0, mediaCoverage=false, transitCount=0, pollutionHit=0;
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){
+      const t = grid[y][x];
+      if(t.zone==='park') greenCount++;
+      if(t.zone==='ind') indCount++;
+      if(t.zone==='tv'||t.zone==='radio') mediaCoverage=true;
+      if(t.zone==='bus'||t.zone==='train') transitCount++;
+      if(t.zone==='airport'){
+        for(let yy=Math.max(0,y-6); yy<=Math.min(ROWS-1,y+6); yy++)
+          for(let xx=Math.max(0,x-6); xx<=Math.min(COLS-1,x+6); xx++)
+            if(grid[yy][xx].zone==='res' && dist(xx,yy,x,y)<=6) airportNearRes++;
+      }
+      if(POWER_TYPES.includes(t.zone) && POLLUTION[t.zone] > 0){
+        const pr = POLLUTION_RADIUS[t.zone];
+        for(let yy=Math.max(0,y-pr); yy<=Math.min(ROWS-1,y+pr); yy++)
+          for(let xx=Math.max(0,x-pr); xx<=Math.min(COLS-1,x+pr); xx++)
+            if(grid[yy][xx].zone==='res' && dist(xx,yy,x,y)<=pr) pollutionHit += POLLUTION[t.zone];
+      }
+    }
+
+    let target = 50 + (s.poweredPct+s.wateredPct+s.sewagePct)/12 - (money<0? 20:0);
+    target += Math.min(10, greenCount*0.5) - Math.min(15, indCount*0.35);
+    target += Math.min(6, transitCount*0.8);
+    target += mediaCoverage ? 4 : 0;
+    target -= Math.min(12, airportNearRes*0.6);
+    target -= Math.min(18, pollutionHit*0.5);
+    target = Math.max(0, Math.min(100, target));
+    approval += (target-approval)*0.08;
+
+    recomputeCoverage();
+    refreshHUD();
+    render();
+  }
+
+  let tickTimer=null;
+  const SPEED_INTERVAL = { 0.5:1800, 1:900, 3:350 };
+  function setSpeed(sp){
+    speed = sp;
+    document.querySelectorAll('#speedctl button').forEach(b=>b.classList.toggle('active', +b.dataset.speed===sp));
+    clearInterval(tickTimer);
+    if(sp>0){ tickTimer = setInterval(tick, SPEED_INTERVAL[sp] || 900); }
+  }
+
+  // ---------------- INPUT ----------------
+  document.querySelectorAll('.tool[data-tool]').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      document.querySelectorAll('.tool[data-tool]').forEach(t=>t.classList.remove('active'));
+      el.classList.add('active');
+      currentTool = el.dataset.tool;
+    });
+  });
+  document.querySelectorAll('.tool[data-overlay]').forEach(el=>{
+    el.addEventListener('click', ()=>{
+      document.querySelectorAll('.tool[data-overlay]').forEach(t=>t.classList.remove('active'));
+      el.classList.add('active');
+      currentOverlay = el.dataset.overlay;
+      render();
+    });
+  });
+  document.querySelectorAll('#speedctl button').forEach(b=>{
+    b.addEventListener('click', ()=> setSpeed(+b.dataset.speed));
+  });
+
+  function cellFromEvent(e){
+    const r = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / r.width, scaleY = canvas.height/r.height;
+    const x = Math.floor((e.clientX - r.left)*scaleX / CELL);
+    const y = Math.floor((e.clientY - r.top)*scaleY / CELL);
+    return {x,y};
+  }
+
+  const SERVICE_TOOLS = ALL_SERVICES;
+
+  function applyTool(x,y){
+    if(!inBounds(x,y)) return;
+    const t = grid[y][x];
+
+    if(currentTool==='select'){ showTileDetail(x,y); return; }
+
+    if(currentTool==='bulldoze'){
+      if(t.zone){ t.zone=null; t.level=0; t.growth=0; recomputeCoverage(); refreshHUD(); render(); }
+      return;
+    }
+
+    if(!isBuildable(x,y)){ toast('Cannot build on water / sand here.'); return; }
+
+    if(currentTool==='road'){
+      if(t.zone==='road') return;
+      if(money < TOOL_COST.road){ toast('Insufficient funds.'); return; }
+      money -= TOOL_COST.road; t.zone='road'; t.level=0;
+      recomputeCoverage(); refreshHUD(); render();
+      return;
+    }
+
+    if(ZONE_TOOLS.includes(currentTool)){
+      if(t.zone) return;
+      t.zone = currentTool; t.level=0; t.growth=0;
+      refreshHUD(); render();
+      return;
+    }
+
+    if(currentTool==='park'){
+      if(t.zone) return;
+      if(money < TOOL_COST.park){ toast('Insufficient funds.'); return; }
+      money -= TOOL_COST.park; t.zone='park';
+      refreshHUD(); render();
+      return;
+    }
+
+    if(SERVICE_TOOLS.includes(currentTool)){
+      if(t.zone){ toast('Tile occupied.'); return; }
+      if(currentTool==='port' && !isCoastal(x,y)){ toast('Port must be built on the coast.'); return; }
+      if(currentTool==='water_desal' && !isCoastal(x,y)){ toast('Desalination plant must be built on the coast.'); return; }
+      const cost = TOOL_COST[currentTool];
+      if(money < cost){ toast('Insufficient funds.'); return; }
+      money -= cost; t.zone = currentTool;
+      recomputeCoverage(); refreshHUD(); render();
+      return;
+    }
+  }
+
+  const SERVICE_NAMES = {
+    power_coal:'Coal Power Plant', power_wind:'Wind Farm', power_solar:'Solar Farm', power_nuclear:'Nuclear Plant',
+    water_tower:'Water Tower', water_treatment:'Water Treatment Plant', water_desal:'Desalination Plant',
+    sewage:'Sewage Plant', garbage:'Garbage Facility', hospital:'Hospital', fire:'Fire Station', train:'Train Station',
+    bus:'Bus Station', port:'Port', airport:'Airport', tv:'TV Station', radio:'Radio Station' };
+
+  function showTileDetail(x,y){
+    const t = grid[y][x];
+    const box = document.getElementById('tiledetail');
+    const names = { road:'Road', res:'Living Zone', com:'Commercial Zone', ind:'Industrial Zone', park:'Park', ...SERVICE_NAMES };
+    let html = `Tile (${x}, ${y})<br>Terrain: ${t.terrain}<br>`;
+    if(t.zone){
+      html += `Structure: ${names[t.zone]}<br>`;
+      if(['res','com','ind'].includes(t.zone)){
+        html += `Level: ${t.level+1} / 4<br>Road access: ${adjacentToRoad(x,y)?'yes':'no'}<br>`;
+        html += `Powered: ${poweredMask[y][x]?'yes':'no'} · Watered: ${wateredMask[y][x]?'yes':'no'} · Sewage: ${sewageMask[y][x]?'yes':'no'}`;
+      }
+    } else {
+      html += 'Unzoned — use a zone tool to designate this land.';
+    }
+    box.innerHTML = html;
+  }
+
+  canvas.addEventListener('mousedown', (e)=>{ painting = true; const {x,y} = cellFromEvent(e); applyTool(x,y); });
+  canvas.addEventListener('mousemove', (e)=>{
+    if(!painting) return;
+    if(!['road','res','com','ind','park','bulldoze'].includes(currentTool)) return;
+    const {x,y} = cellFromEvent(e); applyTool(x,y);
+  });
+  window.addEventListener('mouseup', ()=> painting=false);
+
+  document.getElementById('reset-btn').addEventListener('click', ()=>{
+    for(let y=0;y<ROWS;y++) for(let x=0;x<COLS;x++){ grid[y][x].zone=null; grid[y][x].level=0; grid[y][x].growth=0; }
+    money=20000; day=1; approval=50;
+    recomputeCoverage(); refreshHUD(); render();
+    toast('City reset.');
+  });
+
+  // ---------------- INIT ----------------
+  recomputeCoverage();
+  refreshHUD();
+  render();
+  setSpeed(1);
+  applyZoom(1);
+  scrollzone.scrollLeft = canvas.width*0.15;
+  scrollzone.scrollTop = canvas.height*0.25;
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+  }
+
+})();
+</script>
+</body>
+</html>
